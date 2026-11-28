@@ -8,3 +8,4 @@ CREATE TABLE transactions (
     transaction_date DATE NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT now()
 );
+CREATE INDEX idx_transactions_category_date ON transactions (category_id, transaction_date);

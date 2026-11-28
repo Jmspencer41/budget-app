@@ -12,3 +12,4 @@ CREATE TABLE categories (
         OR (category_type = 'GOAL' AND anchor_date IS NULL)
     )
 );
+CREATE INDEX idx_categories_budget_id ON categories (budget_id);

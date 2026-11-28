@@ -6,3 +6,4 @@ CREATE TABLE budget_members (
     created_at TIMESTAMP NOT NULL DEFAULT now(),
     UNIQUE (budget_id, user_id)
 );
+CREATE INDEX idx_budget_members_user_id ON budget_members (user_id);

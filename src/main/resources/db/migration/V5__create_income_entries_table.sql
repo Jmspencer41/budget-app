@@ -5,3 +5,4 @@ CREATE TABLE income_entries (
     received_date DATE NOT NULL,
     created_at TIMESTAMP NOT NULL DEFAULT now()
 );
+CREATE INDEX idx_income_entries_source_date ON income_entries (income_source_id, received_date);

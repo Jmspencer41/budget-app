@@ -24,3 +24,4 @@ CREATE TABLE income_sources (
         OR (frequency <> 'SEMIMONTHLY' AND second_pay_day IS NULL)
     )
 );
+CREATE INDEX idx_income_sources_budget_id ON income_sources (budget_id);

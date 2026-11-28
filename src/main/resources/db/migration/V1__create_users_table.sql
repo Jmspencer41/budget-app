@@ -7,3 +7,4 @@ CREATE TABLE users (
     birthday DATE,
     created_at TIMESTAMP NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX ux_users_email_lower ON users (lower(email));

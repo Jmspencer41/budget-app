@@ -1,6 +1,7 @@
 package com.spencerplus.budget.user;
 
 import java.time.LocalDate;
+import java.util.Locale;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,7 +20,9 @@ public class UserService {
     }
 
     public User createUser(String firstName, String lastName, String email, String rawPassword, LocalDate birthday) {
-        if (userRepository.findByEmail(email).isPresent()) { // checked before hashing, since BCrypt is slow on purpose
+        email = normalizeEmail(email); // " Ada@Example.com" and "ada@example.com" are the same account
+
+        if (userRepository.findByEmail(email).isPresent()) { 
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
         }
 
@@ -37,15 +40,21 @@ public class UserService {
     }
 
     public User findByEmail(String email) {
+        email = normalizeEmail(email);
         return userRepository.findByEmail(email)
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 
     public User login(String email, String rawPassword) {
-        User user = findByEmail(email);
+        User user = findByEmail(email); // findByEmail normalizes the email
         if (!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
         return user;
+    }
+
+    /** Trimmed and lowercased, so stored emails and lookups always match. */
+    private static String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }
