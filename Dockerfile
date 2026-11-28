@@ -1,7 +1,7 @@
 FROM ghcr.io/cirruslabs/flutter:stable AS web
 WORKDIR /web
 COPY src/frontend_app/ .
-RUN flutter pub get && flutter build web --release --dart-define=API_BASE=http://localhost:8080
+RUN flutter pub get && flutter build web --release --dart-define=API_BASE=same-origin
 
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app

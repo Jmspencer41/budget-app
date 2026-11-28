@@ -4,8 +4,24 @@ import 'package:http/http.dart' as http;
 
 import 'models.dart';
 
-/// Empty unless the app is started with `--dart-define=API_BASE=http://localhost:8080`.
-const apiBaseUrl = String.fromEnvironment('API_BASE', defaultValue: '');
+/// Build setting from `--dart-define=API_BASE=...`:
+///   empty (the default)  local only mode, nothing is sent to a server
+///   same-origin          web build served by the API itself (the Docker image);
+///                        talks to whatever address the page was loaded from
+///   a full URL           talks to that server, for example http://localhost:8080
+const _apiBaseSetting = String.fromEnvironment('API_BASE', defaultValue: '');
+
+/// The address every request starts with. Empty means local only mode.
+final String apiBaseUrl = _resolveApiBase(_apiBaseSetting);
+
+String _resolveApiBase(String setting) {
+  if (setting != 'same-origin') return setting;
+  // On the web, Uri.base is the page's own address. Anywhere else it is a
+  // file path with no origin, so fall back to local only mode instead of crashing.
+  final page = Uri.base;
+  if (page.scheme == 'http' || page.scheme == 'https') return page.origin;
+  return '';
+}
 
 class ApiException implements Exception {
   final String message;
