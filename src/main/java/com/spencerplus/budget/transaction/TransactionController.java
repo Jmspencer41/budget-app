@@ -29,11 +29,10 @@ public class TransactionController {
 	@PostMapping
 	public TransactionResponse createTransaction(@Valid @RequestBody CreateTransactionRequest request) {
 		Transaction transaction = transactionService.createTransaction(
-				request.categoryId(), 
-				request.userId(), 
-				request.merchant(), 
-				request.description(), 
-				request.amountCents(), 
+				request.categoryId(),
+				request.merchant(),
+				request.description(),
+				request.amountCents(),
 				request.transactionDate()
 				);
 		return TransactionResponse.fromEntity(transaction);

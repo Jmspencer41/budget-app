@@ -45,8 +45,8 @@ public class BudgetService {
 	}
 	
 	@Transactional
-	public Budget createBudget(String title, UUID ownerId) {
-		accessService.requireSelf(ownerId);
+	public Budget createBudget(String title) {
+		UUID ownerId = accessService.currentUserId(); // the signed in user owns the new budget
 		Budget budget = new Budget();
 		budget.setTitle(title);
 		budget.setOwnerId(ownerId);
@@ -60,27 +60,24 @@ public class BudgetService {
 		return saved;
 	}
 
-	  public List<Budget> listForUser(UUID userId) {
-	      accessService.requireSelf(userId);
-	      List<UUID> budgetIds = new ArrayList<>();
-	      for (BudgetMember member : budgetMemberRepository.findByUserId(userId)) {
-	          budgetIds.add(member.getBudgetId());
-	      }
-	      return budgetRepository.findAllById(budgetIds);
-	  }
+	public List<Budget> listForUser() {
+		UUID userId = accessService.currentUserId();
+		List<UUID> budgetIds = new ArrayList<>();
+		for (BudgetMember member : budgetMemberRepository.findByUserId(userId)) {
+			budgetIds.add(member.getBudgetId());
+		}
+		return budgetRepository.findAllById(budgetIds);
+	}
 
-	  public void deleteBudget(UUID budgetId) {
-	    if (!budgetRepository.existsById(budgetId)) {
-	        throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Budget not found");
-	    }
-	    accessService.requireOwner(budgetId);
-	    budgetRepository.deleteById(budgetId);
-	  }
+	public void deleteBudget(UUID budgetId) {
+		accessService.requireOwner(budgetId); // 403 for "not yours" and for "doesn't exist" alike
+		budgetRepository.deleteById(budgetId);
+	}
 
 	public Budget updateBudget(UUID budgetId, String title) {
-		Budget budget = budgetRepository.findById(budgetId)
-			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Budget not found"));
 		accessService.requireOwner(budgetId);
+		Budget budget = budgetRepository.findById(budgetId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Budget not found")); // owner passed, so it exists
 		budget.setTitle(title);
 		return budgetRepository.save(budget);
 	}

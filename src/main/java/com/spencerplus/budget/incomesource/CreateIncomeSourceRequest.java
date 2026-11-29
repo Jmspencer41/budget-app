@@ -9,7 +9,6 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 
 public record CreateIncomeSourceRequest (
-	@NotNull UUID userId,
 	@NotNull UUID budgetId,
 	@NotBlank @Size(max = 100) String name,
 	@Min(0) long amountCents,

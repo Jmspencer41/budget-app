@@ -33,7 +33,7 @@ public class IncomeEntryService {
 	public void deleteIncomeEntry(UUID incomeEntryId) {
 		IncomeEntry entry = incomeEntryRepository.findById(incomeEntryId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Income entry not found"));
-		accessService.requireIncomeEditor(entry.getIncomeSourceId());
+		accessService.requireIncomeEditorOrNotFound(entry.getIncomeSourceId(), "Income entry not found");
 		incomeEntryRepository.deleteById(incomeEntryId);
 	}
 

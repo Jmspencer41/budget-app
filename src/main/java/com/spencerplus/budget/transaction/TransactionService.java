@@ -19,7 +19,7 @@ public class TransactionService {
 		this.accessService = accessService;
 	}
 	
-	public Transaction createTransaction(UUID categoryId, UUID userId, String merchant, String description, long amountCents, LocalDate transactionDate) {
+	public Transaction createTransaction(UUID categoryId, String merchant, String description, long amountCents, LocalDate transactionDate) {
 		accessService.requireCategoryEditor(categoryId);
 		Transaction transaction = new Transaction();
 		transaction.setUserId(accessService.currentUserId());
@@ -34,7 +34,7 @@ public class TransactionService {
 	public void deleteTransaction(UUID transactionId) {
 		Transaction transaction = transactionRepository.findById(transactionId)
 			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Transaction not found"));
-		accessService.requireCategoryEditor(transaction.getCategoryId());
+		accessService.requireCategoryEditorOrNotFound(transaction.getCategoryId(), "Transaction not found");
 		transactionRepository.deleteById(transactionId);
 	}
 	

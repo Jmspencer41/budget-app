@@ -44,7 +44,7 @@ public class IncomeSourceController {
 	@PostMapping
 	public IncomeSourceResponse createIncomeSource(@Valid @RequestBody CreateIncomeSourceRequest request) {
 		IncomeSource incomeSource = incomeSourceService.createIncomeSource(
-				request.userId(), request.budgetId(), request.name(), request.amountCents(), request.frequency(), request.autoGenerate(), request.anchorDate(), request.secondPayDay()
+				request.budgetId(), request.name(), request.amountCents(), request.frequency(), request.autoGenerate(), request.anchorDate(), request.secondPayDay()
 				);
 		return incomeSourceService.toResponse(incomeSource, LocalDate.now());
 	}

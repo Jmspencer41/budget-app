@@ -38,12 +38,6 @@ public class AccessService {
         return userId;
     }
 
-    public void requireSelf(UUID userId) {
-        if (!currentUserId().equals(userId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only access your own account");
-        }
-    }
-
     public BudgetMember requireMember(UUID budgetId) {
         UUID userId = currentUserId();
         return budgetMemberRepository.findByBudgetIdAndUserId(budgetId, userId)
@@ -90,5 +84,33 @@ public class AccessService {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Income source not found"));
         requireEditor(source.getBudgetId());
         return source;
+    }
+
+    public void requireEditorOrNotFound(UUID budgetId, String notFoundMessage) {
+        BudgetMember member = budgetMemberRepository.findByBudgetIdAndUserId(budgetId, currentUserId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, notFoundMessage));
+        if (member.getRole() == Role.VIEWER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Viewers cannot change this budget");
+        }
+    }
+
+    public void requireOwnerOrNotFound(UUID budgetId, String notFoundMessage) {
+        BudgetMember member = budgetMemberRepository.findByBudgetIdAndUserId(budgetId, currentUserId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, notFoundMessage));
+        if (member.getRole() != Role.OWNER) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owner can do that");
+        }
+    }
+
+    public void requireCategoryEditorOrNotFound(UUID categoryId, String notFoundMessage) {
+        Category category = categoryRepository.findById(categoryId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, notFoundMessage));
+        requireEditorOrNotFound(category.getBudgetId(), notFoundMessage);
+    }
+
+    public void requireIncomeEditorOrNotFound(UUID incomeSourceId, String notFoundMessage) {
+        IncomeSource source = incomeSourceRepository.findById(incomeSourceId)
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, notFoundMessage));
+        requireEditorOrNotFound(source.getBudgetId(), notFoundMessage);
     }
 }

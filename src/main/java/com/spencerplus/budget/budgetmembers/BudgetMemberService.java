@@ -55,13 +55,13 @@ public class BudgetMemberService {
 	}
 	
 	public void deleteBudgetMember(UUID memberId) {
-	    BudgetMember member = budgetMemberRepository.findById(memberId)
-	        .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found"));
-	    accessService.requireOwner(member.getBudgetId());
-	    if (member.getRole() == Role.OWNER) {
-	        throw new ResponseStatusException(HttpStatus.CONFLICT, "The owner cannot be removed from a budget");
-	    }
-	    budgetMemberRepository.delete(member);
+		BudgetMember member = budgetMemberRepository.findById(memberId)
+			.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Member not found"));
+		accessService.requireOwnerOrNotFound(member.getBudgetId(), "Member not found");
+		if (member.getRole() == Role.OWNER) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "The owner cannot be removed from a budget");
+		}
+		budgetMemberRepository.delete(member);
 	}
 
 	public List<BudgetMemberView> listForBudget(UUID budgetId) {

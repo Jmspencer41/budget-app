@@ -27,9 +27,9 @@ public class BudgetController {
     }
 
     @GetMapping
-    public List<BudgetResponse> listForUser(@RequestParam UUID userId) {
+    public List<BudgetResponse> listForUser() { // budgets the signed in user is a member of
         List<BudgetResponse> response = new ArrayList<>();
-        for (Budget budget : budgetService.listForUser(userId)) {
+        for (Budget budget : budgetService.listForUser()) {
             response.add(BudgetResponse.fromEntity(budget));
         }
         return response;
@@ -47,9 +47,7 @@ public class BudgetController {
 
     @PostMapping
     public BudgetResponse createBudget(@Valid @RequestBody CreateBudgetRequest request) {
-        Budget budget = budgetService.createBudget(
-            request.title(), request.ownerId()
-        	);
+        Budget budget = budgetService.createBudget(request.title());
         return BudgetResponse.fromEntity(budget);
     }
     

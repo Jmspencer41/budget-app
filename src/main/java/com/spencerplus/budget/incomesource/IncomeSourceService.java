@@ -26,7 +26,7 @@ public class IncomeSourceService {
 		this.accessService = accessService;
 	}
 	
-	public IncomeSource createIncomeSource(UUID userId, UUID budgetId, String name, long amountCents, Frequency frequency, boolean autoGenerate, LocalDate anchorDate, Integer secondPayDay) {
+	public IncomeSource createIncomeSource(UUID budgetId, String name, long amountCents, Frequency frequency, boolean autoGenerate, LocalDate anchorDate, Integer secondPayDay) {		
 		accessService.requireEditor(budgetId);
 		validateSchedule(frequency, anchorDate, secondPayDay); // 400 before anything is saved
 		
