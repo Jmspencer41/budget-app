@@ -2,6 +2,7 @@ package com.spencerplus.budget.user;
 
 import java.time.LocalDate;
 import java.util.Locale;
+import java.util.Optional;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -13,6 +14,7 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private static final String DUMMY_HASH = "$2a$10$jlnVljSWGT5mbJpLkL/szeKNRZEU1oNIx1zdhApqTVsJedvmoSSxW";
 
     public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -46,7 +48,12 @@ public class UserService {
     }
 
     public User login(String email, String rawPassword) {
-        User user = findByEmail(email); // findByEmail normalizes the email
+        Optional<User> found = userRepository.findByEmail(normalizeEmail(email));
+        if (found.isEmpty()) {
+            passwordEncoder.matches(rawPassword, DUMMY_HASH); // same work as a real check, result ignored
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        }
+        User user = found.get();
         if (!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }

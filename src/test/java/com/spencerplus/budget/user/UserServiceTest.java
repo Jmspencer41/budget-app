@@ -8,7 +8,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
+import static org.mockito.ArgumentMatchers.eq;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,5 +68,27 @@ class UserServiceTest {
 
 		assertSame(saved, service.createUser("Test", "User", email, "secret", null));
 		verify(passwordEncoder).encode("secret");
+	}
+	
+	@Test
+	void unknownEmailIsUnauthorizedNotNotFound() {
+		when(userRepository.findByEmail(email)).thenReturn(Optional.empty());
+
+		ResponseStatusException e = assertThrows(ResponseStatusException.class,
+				() -> service.login(email, "secret"));
+		assertEquals(HttpStatus.UNAUTHORIZED, statusOf(e));
+		verify(passwordEncoder).matches(eq("secret"), anyString()); // the dummy check ran, so timing matches
+	}
+
+	@Test
+	void wrongPasswordIsUnauthorized() {
+		User user = new User();
+		user.setPasswordHash("stored-hash");
+		when(userRepository.findByEmail(email)).thenReturn(Optional.of(user));
+		when(passwordEncoder.matches("wrong", "stored-hash")).thenReturn(false);
+
+		ResponseStatusException e = assertThrows(ResponseStatusException.class,
+				() -> service.login(email, "wrong"));
+		assertEquals(HttpStatus.UNAUTHORIZED, statusOf(e));
 	}
 }
