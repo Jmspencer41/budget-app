@@ -7,7 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
-
+import static org.mockito.Mockito.doThrow;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -53,12 +53,14 @@ class BudgetMemberServiceTest {
 	}
 
 	@Test
-	void missingBudgetIsNotFound() {
-		when(budgetRepository.existsById(budgetId)).thenReturn(false);
+	void nonOwnerIsForbidden() {
+		doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the owner can do that"))
+				.when(accessService).requireOwner(budgetId); // requireOwner returns void, so doThrow instead of when(...)
 
 		ResponseStatusException e = assertThrows(ResponseStatusException.class,
 				() -> service.createBudgetMember(budgetId, userId, Role.EDITOR));
-		assertEquals(HttpStatus.NOT_FOUND, statusOf(e));
+		assertEquals(HttpStatus.FORBIDDEN, statusOf(e));
+		verify(userRepository, never()).existsById(any()); // stopped at the access check, nothing else looked up
 		verify(budgetMemberRepository, never()).saveAndFlush(any());
 	}
 

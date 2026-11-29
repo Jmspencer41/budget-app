@@ -31,7 +31,7 @@ class UserServiceTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new UserService(userRepository, passwordEncoder);
+		service = new UserService(userRepository, passwordEncoder, true);
 	}
 
 	private HttpStatus statusOf(ResponseStatusException e) {
