@@ -16,3 +16,5 @@ server:
 
 budget:
   jwt-secret: ${JWT_SECRET}
+  allow-signup: ${ALLOW_SIGNUP:true}
+  

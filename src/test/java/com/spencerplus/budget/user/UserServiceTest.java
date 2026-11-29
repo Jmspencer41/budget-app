@@ -91,4 +91,14 @@ class UserServiceTest {
 				() -> service.login(email, "wrong"));
 		assertEquals(HttpStatus.UNAUTHORIZED, statusOf(e));
 	}
+	
+	@Test
+	void signupTurnedOffIsForbidden() {
+		UserService closed = new UserService(userRepository, passwordEncoder, false);
+
+		ResponseStatusException e = assertThrows(ResponseStatusException.class,
+				() -> closed.createUser("Test", "User", email, "secret", null));
+		assertEquals(HttpStatus.FORBIDDEN, statusOf(e));
+		verify(userRepository, never()).saveAndFlush(any());
+	}
 }

@@ -6,8 +6,6 @@ services:
       POSTGRES_DB: budgetapp
       POSTGRES_USER: ${DB_USER}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-    ports:
-      - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
     healthcheck:
@@ -15,6 +13,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
 
   api:
     build: .
@@ -27,9 +26,11 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       TZ: ${TZ}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -base64 48)}
+      ALLOW_SIGNUP: ${ALLOW_SIGNUP:-true}
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/budgetapp
     ports:
       - "8080:8080"
+    restart: unless-stopped
 
 volumes:
   db_data:

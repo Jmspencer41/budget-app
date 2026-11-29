@@ -3,6 +3,7 @@ package com.spencerplus.budget.user;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Optional;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -12,19 +13,29 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class UserService {
 
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
+    // A real BCrypt hash (cost 10) of a throwaway string. Checked when the email is unknown,
+    // so that login takes as long as a wrong password and doesn't reveal which emails exist.
     private static final String DUMMY_HASH = "$2a$10$jlnVljSWGT5mbJpLkL/szeKNRZEU1oNIx1zdhApqTVsJedvmoSSxW";
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final boolean allowSignup;
+
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
+            @Value("${budget.allow-signup}") boolean allowSignup) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.allowSignup = allowSignup;
     }
 
     public User createUser(String firstName, String lastName, String email, String rawPassword, LocalDate birthday) {
+        if (!allowSignup) { // set ALLOW_SIGNUP=false once everyone has an account
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Signups are turned off on this server");
+        }
+
         email = normalizeEmail(email); // " Ada@Example.com" and "ada@example.com" are the same account
 
-        if (userRepository.findByEmail(email).isPresent()) { 
+        if (userRepository.findByEmail(email).isPresent()) { // checked before hashing, since BCrypt is slow on purpose
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
         }
 
@@ -62,6 +73,6 @@ public class UserService {
 
     /** Trimmed and lowercased, so stored emails and lookups always match. */
     private static String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
+        return email.trim().toLowerCase(Locale.ROOT); // ROOT: a Turkish locale would turn "I" into a dotless "ı"
     }
 }
