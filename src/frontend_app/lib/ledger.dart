@@ -66,16 +66,12 @@ class Ledger extends ChangeNotifier {
         _api.token = token;
         try {
           await _refreshFromApi();
-        } catch (error, stack) {
-          FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack));
-          if ('$error'.contains('401')) {
-            signedIn = false;
-            _api.token = null;
-            account = _withoutSecret(account, keepToken: false);
-            this.error = 'Sign in again. The saved session is no longer valid.';
-            _touch();
+        } catch (caught, stack) {
+          FlutterError.reportError(FlutterErrorDetails(exception: caught, stack: stack));
+          if (caught is ApiException && caught.isUnauthorized) {
+            _expireSession();
           } else {
-            this.error = 'Could not reach the budget API.';
+            error = 'Could not reach the budget API.';
           }
         }
       }
@@ -121,22 +117,31 @@ class Ledger extends ChangeNotifier {
   void signOut() {
     signedIn = false;
     _api.token = null;
+    error = null;
     if (_remote) {
-      account = _withoutSecret(account, keepToken: false);
+      account = _withoutSecret(account, keepToken: false); // keeps the email for the sign in form
+      budgets.clear(); // the next person at this browser shouldn't see these
+      incomes.clear();
     }
+    _touch();
+  }
+
+  /// The server rejected the saved token (expired, or JWT_SECRET changed). Same as signing out, with a message.
+  void _expireSession() {
+    signOut();
+    error = 'Sign in again. The saved session is no longer valid.';
     _touch();
   }
 
   void addBudget(Budget budget) {
     if (_remote) {
-      final ownerId = account?.id;
-      if (ownerId == null) {
+      if (!signedIn) {
         error = 'Sign in before creating a budget.';
         notifyListeners();
         return;
       }
       _remoteAction(() async {
-        final budgetId = await _api.createBudget(ownerId: ownerId, title: budget.name);
+        final budgetId = await _api.createBudget(title: budget.name);
         for (final member in budget.members) {
           if (member.role == BudgetRole.owner) continue;
           final email = member.email?.trim() ?? '';
@@ -228,11 +233,8 @@ class Ledger extends ChangeNotifier {
 
   void addExpense(String budgetId, String categoryId, Expense expense) {
     if (_remote) {
-      final userId = account?.id;
-      if (userId == null) return;
       _remoteAction(() => _api.addExpense(
             categoryId: categoryId,
-            userId: userId,
             label: expense.label,
             amount: expense.amount,
             date: expense.date,
@@ -256,9 +258,7 @@ class Ledger extends ChangeNotifier {
 
   void addIncome(IncomeSource source) {
     if (_remote) {
-      final userId = account?.id;
-      if (userId == null) return;
-      _remoteAction(() => _api.addIncome(source, userId));
+      _remoteAction(() => _api.addIncome(source));
       return;
     }
     incomes.insert(0, source);
@@ -336,7 +336,7 @@ class Ledger extends ChangeNotifier {
   double expectedIncomeDuring(DateTime month) {
     return incomes.fold(0, (sum, income) => sum + income.expectedDuring(month));
   }
-  
+
   double receivedIncomeDuring(DateTime month) {
     return incomes.fold(0, (sum, income) => sum + income.receivedDuring(month));
   }
@@ -377,9 +377,8 @@ class Ledger extends ChangeNotifier {
   }
 
   Future<void> _refreshFromApi() async {
-    final ownerId = account?.id;
-    if (ownerId == null) return;
-    final nextBudgets = await _api.loadBudgets(ownerId);
+    if (account == null) return; // not signed in yet, nothing to load
+    final nextBudgets = await _api.loadBudgets();
     final nextIncome = await _api.loadIncome(nextBudgets);
     budgets
       ..clear()
@@ -398,6 +397,11 @@ class Ledger extends ChangeNotifier {
         await _refreshFromApi();
         _touch();
       } catch (caught) {
+        // A 401 while signed in means the token expired mid-session. While signing in, it just means a wrong password.
+        if (caught is ApiException && caught.isUnauthorized && signedIn) {
+          _expireSession();
+          return;
+        }
         error = caught.toString();
         notifyListeners();
       }

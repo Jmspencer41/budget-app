@@ -23,7 +23,8 @@ class _AccountScreenState extends State<AccountScreen> {
   bool _signingIn = false;
 
   bool get _hasAccount => widget.ledger.account != null;
-  bool get _showSignIn => _hasAccount || _signingIn;
+  bool get _remote => apiBaseUrl.isNotEmpty;
+  bool get _showSignIn => _signingIn;
 
   @override
   void initState() {
@@ -33,7 +34,8 @@ class _AccountScreenState extends State<AccountScreen> {
     _lastName = TextEditingController();
     _email = TextEditingController(text: account?.email ?? '');
     _password = TextEditingController();
-    _signingIn = _hasAccount;
+    _signingIn = _hasAccount; // a saved account starts on Sign in; remote mode can still switch to Create account
+    _error = widget.ledger.error; // e.g. "Sign in again..." set just before this screen appeared
     widget.ledger.addListener(_onLedger);
   }
 
@@ -53,6 +55,14 @@ class _AccountScreenState extends State<AccountScreen> {
     widget.ledger.removeListener(_onLedger);
     _password.dispose();
     super.dispose();
+  }
+
+  void _toggleMode() {
+    setState(() {
+      _signingIn = !_signingIn;
+      _password.clear();
+      _error = null;
+    });
   }
 
   void _submit() {
@@ -88,7 +98,7 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                apiBaseUrl.isEmpty
+                !_remote
                     ? (_hasAccount
                         ? 'Sign in to the account saved on this device.'
                         : 'Budget Buddy keeps your budgets on this device. Create an account to start.')
@@ -136,12 +146,9 @@ class _AccountScreenState extends State<AccountScreen> {
                 onPressed: _submit,
                 child: Text(_showSignIn ? 'Sign in' : 'Create account'),
               ),
-              if (apiBaseUrl.isNotEmpty && !_hasAccount)
+              if (_remote) // always in remote mode, so a second person can sign up in a browser that has an account saved
                 TextButton(
-                  onPressed: () => setState(() {
-                    _signingIn = !_signingIn;
-                    _error = null;
-                  }),
+                  onPressed: _toggleMode,
                   child: Text(_signingIn ? 'Need an account? Create one' : 'Already have an account? Sign in'),
                 ),
             ],

@@ -25,7 +25,14 @@ String _resolveApiBase(String setting) {
 
 class ApiException implements Exception {
   final String message;
-  ApiException(this.message);
+
+  /// The HTTP status the server answered with, or null when there was no response to read.
+  final int? statusCode;
+
+  ApiException(this.message, [this.statusCode]);
+
+  /// The saved token was rejected (expired, or the server's JWT_SECRET changed).
+  bool get isUnauthorized => statusCode == 401;
 
   @override
   String toString() => message;
@@ -52,8 +59,11 @@ class BudgetApi {
       });
       return _account(body, account.password);
     } on ApiException catch (error) {
-      if (error.message.contains('(409)')) {
-        throw ApiException('An account with ${account.email} already exists.');
+      if (error.statusCode == 409) {
+        throw ApiException('An account with ${account.email} already exists.', 409);
+      }
+      if (error.statusCode == 403) {
+        throw ApiException('Signups are turned off on this server. Ask the person who runs it to create your account.', 403);
       }
       rethrow;
     }
@@ -67,8 +77,8 @@ class BudgetApi {
     return _account(body, password);
   }
 
-  Future<String> createBudget({required String ownerId, required String title}) async {
-    final body = await _object('POST', '/api/budgets', {'title': title, 'ownerId': ownerId});
+  Future<String> createBudget({required String title}) async {
+    final body = await _object('POST', '/api/budgets', {'title': title}); // the server makes the signed in user the owner
     return body['id'] as String;
   }
 
@@ -86,8 +96,8 @@ class BudgetApi {
         'role': role.name.toUpperCase(),
       });
     } on ApiException catch (error) {
-      if (error.message.contains('(409)')) {
-        throw ApiException('That person is already on this budget.');
+      if (error.statusCode == 409) {
+        throw ApiException('That person is already on this budget.', 409);
       }
       rethrow;
     }
@@ -114,14 +124,12 @@ class BudgetApi {
 
   Future<void> addExpense({
     required String categoryId,
-    required String userId,
     required String label,
     required double amount,
     required DateTime date,
   }) async {
     await _object('POST', '/api/transactions', {
       'categoryId': categoryId,
-      'userId': userId,
       'merchant': label,
       'description': label,
       'amountCents': _cents(amount),
@@ -129,9 +137,8 @@ class BudgetApi {
     });
   }
 
-  Future<void> addIncome(IncomeSource source, String userId) async {
+  Future<void> addIncome(IncomeSource source) async {
     await _object('POST', '/api/incomesources', {
-      'userId': userId,
       'budgetId': source.budgetId,
       'autoGenerate': source.kind.isAutomatic,
       ..._incomeSchedule(source),
@@ -221,8 +228,9 @@ class BudgetApi {
     return expenses;
   }
 
-  Future<List<Budget>> loadBudgets(String ownerId) async {
-    final rows = await _list('/api/budgets?userId=$ownerId');
+  /// Every budget the signed in user is a member of. The server knows who that is from the token.
+  Future<List<Budget>> loadBudgets() async {
+    final rows = await _list('/api/budgets');
     final budgets = <Budget>[];
     for (final row in rows) {
       final id = row['id'] as String;
@@ -280,8 +288,8 @@ class BudgetApi {
       final existing = await _object('GET', '/api/users/by-email?email=${Uri.encodeQueryComponent(email)}');
       return existing['id'] as String;
     } on ApiException catch (error) {
-      if (error.message.contains('(404)')) {
-        throw ApiException('No account found for $email. They need to sign up first.');
+      if (error.statusCode == 404) {
+        throw ApiException('No account found for $email. They need to sign up first.', 404);
       }
       rethrow;
     }
@@ -303,11 +311,23 @@ class BudgetApi {
   Future<List<BudgetCategory>> _categories(String budgetId) async {
     final rows = await _list('/api/categories/budget/$budgetId');
     final categories = <BudgetCategory>[];
+    // The category screens need the current period, and the Overview and budget
+    // "this month" totals need the whole calendar month. Load the range that covers both.
+    // BudgetCategory.periodExpenses still filters down to just the period.
+    final now = DateTime.now();
+    final monthStart = DateTime(now.year, now.month, 1);
+    final monthEnd = DateTime(now.year, now.month + 1, 0); // day 0 = last day of this month
     for (final row in rows) {
       final id = row['id'] as String;
       final periodStart = DateTime.tryParse(row['periodStart'] as String? ?? '');
       final periodEnd = DateTime.tryParse(row['periodEnd'] as String? ?? '');
-      final expenses = await loadExpenses(id, from: periodStart, to: periodEnd);
+      DateTime? from; // stays null for goals, which load every transaction
+      DateTime? to;
+      if (periodStart != null && periodEnd != null) {
+        from = periodStart.isBefore(monthStart) ? periodStart : monthStart;
+        to = periodEnd.isAfter(monthEnd) ? periodEnd : monthEnd;
+      }
+      final expenses = await loadExpenses(id, from: from, to: to);
       categories.add(
         BudgetCategory(
           id: id,
@@ -368,8 +388,9 @@ class BudgetApi {
         detail = decoded['message'] as String;
       }
     } catch (_) {}
-    final status = '(${response.statusCode})';
-    throw ApiException(detail.isEmpty ? 'API $method $path failed $status' : '$detail $status');
+    final status = response.statusCode;
+    // The server's own message when it sent one, e.g. "Invalid email or password". The status travels separately.
+    throw ApiException(detail.isEmpty ? 'API $method $path failed ($status)' : detail, status);
   }
 
   Account _account(Map<String, dynamic> body, String password) {
