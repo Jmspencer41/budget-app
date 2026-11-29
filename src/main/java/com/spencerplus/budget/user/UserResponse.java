@@ -10,6 +10,7 @@ public record UserResponse(
     String lastName,
     String email,
     LocalDate birthday,
+    boolean admin,
     LocalDateTime createdAt
 ) {
     public static UserResponse fromEntity(User user) {
@@ -19,6 +20,7 @@ public record UserResponse(
             user.getLastName(),
             user.getEmail(),
             user.getBirthday(),
+            user.isAdmin(),
             user.getCreatedAt()
         );
     }

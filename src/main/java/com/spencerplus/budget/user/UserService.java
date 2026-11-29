@@ -3,12 +3,12 @@ package com.spencerplus.budget.user;
 import java.time.LocalDate;
 import java.util.Locale;
 import java.util.Optional;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
+import com.spencerplus.budget.config.AccessService;
 
 @Service
 public class UserService {
@@ -19,37 +19,34 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final boolean allowSignup;
+    private final AccessService accessService;
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder,
-            @Value("${budget.allow-signup}") boolean allowSignup) {
+    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder, AccessService accessService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.allowSignup = allowSignup;
+        this.accessService = accessService;
     }
 
+    /** True until the first account exists. */
+    public boolean needsSetup() {
+        return userRepository.count() == 0;
+    }
+
+    /**
+     * First run only: the first account on a fresh server becomes the admin.
+     * synchronized so two people opening a brand new server at once can't both become admin.
+     */
+    public synchronized User createFirstAdmin(String firstName, String lastName, String email, String rawPassword, LocalDate birthday) {
+        if (!needsSetup()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This server is already set up");
+        }
+        return saveNewUser(firstName, lastName, email, rawPassword, birthday, true);
+    }
+
+    /** Admin only: adds a normal (not admin) account. */
     public User createUser(String firstName, String lastName, String email, String rawPassword, LocalDate birthday) {
-        if (!allowSignup) { // set ALLOW_SIGNUP=false once everyone has an account
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Signups are turned off on this server");
-        }
-
-        email = normalizeEmail(email); // " Ada@Example.com" and "ada@example.com" are the same account
-
-        if (userRepository.findByEmail(email).isPresent()) { // checked before hashing, since BCrypt is slow on purpose
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
-        }
-
-        User user = new User();
-        user.setFirstName(firstName);
-        user.setLastName(lastName);
-        user.setEmail(email);
-        user.setPasswordHash(passwordEncoder.encode(rawPassword));
-        user.setBirthday(birthday);
-        try {
-            return userRepository.saveAndFlush(user); // insert now, so a race on the UNIQUE email surfaces here
-        } catch (DataIntegrityViolationException e) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
-        }
+        accessService.requireAdmin();
+        return saveNewUser(firstName, lastName, email, rawPassword, birthday, false);
     }
 
     public User findByEmail(String email) {
@@ -69,6 +66,27 @@ public class UserService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
         return user;
+    }
+
+    private User saveNewUser(String firstName, String lastName, String email, String rawPassword, LocalDate birthday, boolean admin) {
+        email = normalizeEmail(email); // " Ada@Example.com" and "ada@example.com" are the same account
+
+        if (userRepository.findByEmail(email).isPresent()) { // checked before hashing, since BCrypt is slow on purpose
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
+        }
+
+        User user = new User();
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        user.setEmail(email);
+        user.setPasswordHash(passwordEncoder.encode(rawPassword));
+        user.setBirthday(birthday);
+        user.setAdmin(admin);
+        try {
+            return userRepository.saveAndFlush(user); // insert now, so a race on the UNIQUE email surfaces here
+        } catch (DataIntegrityViolationException e) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
+        }
     }
 
     /** Trimmed and lowercased, so stored emails and lookups always match. */

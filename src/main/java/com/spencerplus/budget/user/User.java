@@ -27,6 +27,9 @@ public class User {
 
     private LocalDate birthday;
 
+    @Column(name = "is_admin", nullable = false)
+    private boolean admin; // the server admin can create accounts; set only for the first account
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -47,6 +50,9 @@ public class User {
 
     public LocalDate getBirthday() { return birthday; }
     public void setBirthday(LocalDate birthday) { this.birthday = birthday; }
+
+    public boolean isAdmin() { return admin; }
+    public void setAdmin(boolean admin) { this.admin = admin; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

@@ -11,6 +11,7 @@ public record AuthResponse(
     String lastName,
     String email,
     LocalDate birthday,
+    boolean admin,
     LocalDateTime createdAt
 ) {
     public static AuthResponse of(String token, User user) {
@@ -21,6 +22,7 @@ public record AuthResponse(
             user.getLastName(),
             user.getEmail(),
             user.getBirthday(),
+            user.isAdmin(),
             user.getCreatedAt()
         );
     }

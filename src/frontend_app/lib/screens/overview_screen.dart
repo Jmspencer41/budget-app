@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import 'settings_screen.dart';
 import '../format.dart';
 import '../ledger.dart';
 import '../models.dart';
@@ -50,7 +50,15 @@ class OverviewScreen extends StatelessWidget {
                     style: const TextStyle(color: AppColors.inkFade),
                   ),
                 ),
-                TextButton(onPressed: ledger.signOut, child: const Text('Sign out')),
+                if (ledger.account?.isAdmin == true)
+               		IconButton(
+                 		tooltip: 'Settings',
+                 		icon: const Icon(Icons.settings_outlined, color: AppColors.inkFade),
+                 		onPressed: () => Navigator.of(context).push(
+                   		MaterialPageRoute(builder: (_) => SettingsScreen(ledger: ledger)),
+                 		),
+               		),
+             TextButton(onPressed: ledger.signOut, child: const Text('Sign out')),
               ],
             ),
           ),

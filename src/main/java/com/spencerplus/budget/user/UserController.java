@@ -22,12 +22,28 @@ public class UserController {
         this.jwtService = jwtService;
     }
 
+    /** Open. Whether this server still needs its first (admin) account. */
+    @GetMapping("/setup")
+    public SetupStatusResponse setupStatus() {
+        return new SetupStatusResponse(userService.needsSetup());
+    }
+
+    /** Open, but only works while there are no accounts. Creates the admin and signs them in. */
+    @PostMapping("/setup")
+    public AuthResponse setup(@Valid @RequestBody CreateUserRequest request) {
+        User admin = userService.createFirstAdmin(
+            request.firstName(), request.lastName(), request.email(), request.password(), request.birthday()
+        );
+        return AuthResponse.of(jwtService.issue(admin.getId()), admin);
+    }
+
+    /** Admin only. Creates a normal account; the admin stays signed in as themselves. */
     @PostMapping
-    public AuthResponse createUser(@Valid @RequestBody CreateUserRequest request) {
+    public UserResponse createUser(@Valid @RequestBody CreateUserRequest request) {
         User user = userService.createUser(
             request.firstName(), request.lastName(), request.email(), request.password(), request.birthday()
         );
-        return AuthResponse.of(jwtService.issue(user.getId()), user);
+        return UserResponse.fromEntity(user);
     }
 
     @GetMapping("/by-email")

@@ -5,6 +5,8 @@ import '../ledger.dart';
 import '../models.dart';
 import '../theme.dart';
 
+/// Remote mode: sign in only. Accounts come from first run setup or from the admin's Settings.
+/// Local only mode: create the device account once, then sign in to it.
 class AccountScreen extends StatefulWidget {
   final Ledger ledger;
 
@@ -20,11 +22,10 @@ class _AccountScreenState extends State<AccountScreen> {
   late final TextEditingController _email;
   late final TextEditingController _password;
   String? _error;
-  bool _signingIn = false;
 
   bool get _hasAccount => widget.ledger.account != null;
   bool get _remote => apiBaseUrl.isNotEmpty;
-  bool get _showSignIn => _signingIn;
+  bool get _showSignIn => _remote || _hasAccount;
 
   @override
   void initState() {
@@ -34,17 +35,13 @@ class _AccountScreenState extends State<AccountScreen> {
     _lastName = TextEditingController();
     _email = TextEditingController(text: account?.email ?? '');
     _password = TextEditingController();
-    _signingIn = _hasAccount; // a saved account starts on Sign in; remote mode can still switch to Create account
     _error = widget.ledger.error; // e.g. "Sign in again..." set just before this screen appeared
     widget.ledger.addListener(_onLedger);
   }
 
   void _onLedger() {
     if (!mounted) return;
-    setState(() {
-      _error = widget.ledger.error;
-      if (_error != null && _error!.contains('already exists')) _signingIn = true;
-    });
+    setState(() => _error = widget.ledger.error);
   }
 
   @override
@@ -55,14 +52,6 @@ class _AccountScreenState extends State<AccountScreen> {
     widget.ledger.removeListener(_onLedger);
     _password.dispose();
     super.dispose();
-  }
-
-  void _toggleMode() {
-    setState(() {
-      _signingIn = !_signingIn;
-      _password.clear();
-      _error = null;
-    });
   }
 
   void _submit() {
@@ -98,13 +87,11 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                !_remote
-                    ? (_hasAccount
+                _remote
+                    ? 'Sign in to the account on your home server. Need an account? Ask the person who runs the server.'
+                    : (_hasAccount
                         ? 'Sign in to the account saved on this device.'
-                        : 'Budget Buddy keeps your budgets on this device. Create an account to start.')
-                    : (_showSignIn
-                        ? 'Sign in to the account on your home server.'
-                        : 'Create an account on your home server. Budgets are stored in the database, not only on this device.'),
+                        : 'Budget Buddy keeps your budgets on this device. Create an account to start.'),
                 style: const TextStyle(color: AppColors.inkFade),
               ),
               const SizedBox(height: 24),
@@ -146,11 +133,6 @@ class _AccountScreenState extends State<AccountScreen> {
                 onPressed: _submit,
                 child: Text(_showSignIn ? 'Sign in' : 'Create account'),
               ),
-              if (_remote) // always in remote mode, so a second person can sign up in a browser that has an account saved
-                TextButton(
-                  onPressed: _toggleMode,
-                  child: Text(_signingIn ? 'Need an account? Create one' : 'Already have an account? Sign in'),
-                ),
             ],
           ),
         ),

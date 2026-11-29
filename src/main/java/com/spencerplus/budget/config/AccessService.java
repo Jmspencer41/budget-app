@@ -13,6 +13,8 @@ import com.spencerplus.budget.category.Category;
 import com.spencerplus.budget.category.CategoryRepository;
 import com.spencerplus.budget.incomesource.IncomeSource;
 import com.spencerplus.budget.incomesource.IncomeSourceRepository;
+import com.spencerplus.budget.user.User;
+import com.spencerplus.budget.user.UserRepository;
 
 @Service
 public class AccessService {
@@ -20,14 +22,17 @@ public class AccessService {
     private final BudgetMemberRepository budgetMemberRepository;
     private final CategoryRepository categoryRepository;
     private final IncomeSourceRepository incomeSourceRepository;
+    private final UserRepository userRepository;
 
     public AccessService(
             BudgetMemberRepository budgetMemberRepository,
             CategoryRepository categoryRepository,
-            IncomeSourceRepository incomeSourceRepository) {
+            IncomeSourceRepository incomeSourceRepository,
+            UserRepository userRepository) {
         this.budgetMemberRepository = budgetMemberRepository;
         this.categoryRepository = categoryRepository;
         this.incomeSourceRepository = incomeSourceRepository;
+        this.userRepository = userRepository;
     }
 
     public UUID currentUserId() {
@@ -36,6 +41,15 @@ public class AccessService {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required");
         }
         return userId;
+    }
+
+    /** Checked in the database on every call, not stored in the token, so taking admin away works immediately. */
+    public void requireAdmin() {
+        User user = userRepository.findById(currentUserId())
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in required"));
+        if (!user.isAdmin()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the server admin can do that");
+        }
     }
 
     public BudgetMember requireMember(UUID budgetId) {

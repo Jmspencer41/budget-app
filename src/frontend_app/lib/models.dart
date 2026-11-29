@@ -229,6 +229,9 @@ class Account {
   final String password;
   final String? token;
 
+  /// The server admin, who can add accounts in Settings. Always false in local only mode.
+  final bool isAdmin;
+
   const Account({
     this.id,
     required this.firstName,
@@ -236,6 +239,7 @@ class Account {
     required this.email,
     required this.password,
     this.token,
+    this.isAdmin = false,
   });
 
   String get displayName => '$firstName $lastName'.trim();
@@ -247,6 +251,7 @@ class Account {
         'email': email,
         if (password.isNotEmpty) 'password': password,
         'token': token,
+        'isAdmin': isAdmin,
       };
 
   factory Account.fromJson(Map<String, dynamic> json) {
@@ -257,6 +262,7 @@ class Account {
       email: json['email'] as String? ?? '',
       password: json['password'] as String? ?? '',
       token: json['token'] as String?,
+      isAdmin: json['isAdmin'] == true,
     );
   }
 }

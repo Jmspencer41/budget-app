@@ -49,9 +49,16 @@ class BudgetApi {
         if (token != null && token!.isNotEmpty) 'Authorization': 'Bearer $token',
       };
 
-  Future<Account> createUser(Account account) async {
+  /// True while the server has no accounts yet (first run). Open, no token needed.
+  Future<bool> needsSetup() async {
+    final body = await _object('GET', '/api/users/setup');
+    return body['needsSetup'] == true;
+  }
+
+  /// First run only: creates the server's admin account and signs it in.
+  Future<Account> setupAdmin(Account account) async {
     try {
-      final body = await _object('POST', '/api/users', {
+      final body = await _object('POST', '/api/users/setup', {
         'firstName': account.firstName,
         'lastName': account.lastName,
         'email': account.email,
@@ -60,10 +67,32 @@ class BudgetApi {
       return _account(body, account.password);
     } on ApiException catch (error) {
       if (error.statusCode == 409) {
-        throw ApiException('An account with ${account.email} already exists.', 409);
+        throw ApiException('This server is already set up. Sign in instead.', 409);
+      }
+      rethrow;
+    }
+  }
+
+  /// Admin only: adds an account for someone else. The admin stays signed in as themselves.
+  Future<void> addAccount({
+    required String firstName,
+    required String lastName,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      await _object('POST', '/api/users', {
+        'firstName': firstName,
+        'lastName': lastName,
+        'email': email,
+        'password': password,
+      });
+    } on ApiException catch (error) {
+      if (error.statusCode == 409) {
+        throw ApiException('An account with $email already exists.', 409);
       }
       if (error.statusCode == 403) {
-        throw ApiException('Signups are turned off on this server. Ask the person who runs it to create your account.', 403);
+        throw ApiException('Only the server admin can add accounts.', 403);
       }
       rethrow;
     }
@@ -401,6 +430,7 @@ class BudgetApi {
       email: body['email'] as String? ?? '',
       password: password,
       token: body['token'] as String?,
+      isAdmin: body['admin'] == true,
     );
   }
 }

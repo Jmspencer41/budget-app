@@ -5,6 +5,7 @@ import 'screens/account_screen.dart';
 import 'screens/budgets_screen.dart';
 import 'screens/income_screen.dart';
 import 'screens/overview_screen.dart';
+import 'screens/setup_screen.dart';
 import 'theme.dart';
 
 void main() {
@@ -74,6 +75,10 @@ class _HomeShellState extends State<HomeShell> {
           child: Center(child: CircularProgressIndicator(color: AppColors.moss)),
         ),
       );
+    }
+
+    if (widget.ledger.needsSetup) {
+      return SetupScreen(ledger: widget.ledger); // fresh server: create the admin account first
     }
 
     if (!widget.ledger.signedIn) {

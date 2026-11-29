@@ -20,6 +20,9 @@ class Ledger extends ChangeNotifier {
   Account? account;
   bool signedIn = false;
   bool loaded = false;
+
+  /// Remote mode only: the server has no accounts yet, so show the first run admin setup.
+  bool needsSetup = false;
   String? error;
   final BudgetApi _api = BudgetApi();
 
@@ -58,6 +61,22 @@ class Ledger extends ChangeNotifier {
       signedIn = false;
     }
     if (_remote) {
+      try {
+        needsSetup = await _api.needsSetup();
+      } catch (caught, stack) {
+        FlutterError.reportError(FlutterErrorDetails(exception: caught, stack: stack));
+        error = 'Could not reach the budget API.';
+      }
+    }
+    if (_remote && needsSetup) {
+      // A fresh server. Anything saved in this browser belongs to an old database, so drop it.
+      account = null;
+      signedIn = false;
+      _api.token = null;
+      budgets.clear();
+      incomes.clear();
+      _touch();
+    } else if (_remote) {
       final token = account?.token;
       if (!signedIn || token == null || token.isEmpty) {
         signedIn = false;
@@ -80,19 +99,42 @@ class Ledger extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Local only mode. On a server, accounts come from first run setup or from the admin.
   void createAccount(Account next) {
-    if (_remote) {
-      _remoteAction(() async {
-        final created = await _api.createUser(next);
-        account = _withoutSecret(created);
-        _api.token = created.token;
-        signedIn = true;
-      });
-      return;
-    }
+    if (_remote) return;
     account = next;
     signedIn = true;
     _touch();
+  }
+
+  /// First run on a fresh server: the first account becomes the admin and is signed in.
+  void setupAdmin(Account next) {
+    _remoteAction(() async {
+      final created = await _api.setupAdmin(next);
+      account = _withoutSecret(created);
+      _api.token = created.token;
+      signedIn = true;
+      needsSetup = false;
+    });
+  }
+
+  /// Admin only. Returns null when the account was created, otherwise a message to show.
+  Future<String?> addAccount({
+    required String firstName,
+    required String lastName,
+    required String email,
+    required String password,
+  }) async {
+    try {
+      await _api.addAccount(firstName: firstName, lastName: lastName, email: email, password: password);
+      return null;
+    } catch (caught) {
+      if (caught is ApiException && caught.isUnauthorized) {
+        _expireSession();
+        return 'Sign in again. The saved session is no longer valid.';
+      }
+      return caught.toString();
+    }
   }
 
   bool signIn(String email, String password) {
@@ -432,6 +474,7 @@ Account? _withoutSecret(Account? account, {bool keepToken = true}) {
     email: account.email,
     password: '',
     token: keepToken ? account.token : null,
+    isAdmin: account.isAdmin,
   );
 }
 

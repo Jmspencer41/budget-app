@@ -43,8 +43,9 @@ public class SecurityConfig {
                 response.getWriter().write("{\"message\":\"Sign in required\"}");
             }))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers(HttpMethod.POST, "/api/users", "/api/users/login").permitAll()
-                .requestMatchers("/api/**").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/users/setup").permitAll()   // first run check
+                .requestMatchers(HttpMethod.POST, "/api/users/setup", "/api/users/login").permitAll() // setup only works with no accounts
+                .requestMatchers("/api/**").authenticated()                         // includes POST /api/users (admin only)
                 .anyRequest().permitAll())
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
