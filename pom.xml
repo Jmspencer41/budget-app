@@ -14,7 +14,7 @@
 
     <groupId>com.spencerplus</groupId>
     <artifactId>budget-app</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>1.0.0-beta.1</version>
     <packaging>jar</packaging>
     <name>budget-app</name>
 
@@ -138,13 +138,14 @@
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
             </plugin>
+            <!-- Passes JVM flags to the test runner to hide Mockito's Java 21 warnings -->
             <plugin>
-    			<groupId>org.apache.maven.plugins</groupId>
-		    	<artifactId>maven-surefire-plugin</artifactId>
-			    <configuration>
-        			<argLine>-XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
-			    </configuration>
-			</plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>-XX:+EnableDynamicAgentLoading -Xshare:off</argLine>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>
