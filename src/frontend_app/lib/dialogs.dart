@@ -557,21 +557,28 @@ class _CategoryDialogState extends State<_CategoryDialog> {
   }
 } 
 
-Future<Expense?> showExpenseDialog(BuildContext context) {
+/// [merchants] are the store names already used on the budget, shown as tap-to-fill suggestions.
+Future<Expense?> showExpenseDialog(BuildContext context, {List<String> merchants = const []}) {
   return showDialog<Expense>(
     context: context,
-    builder: (_) => const _ExpenseDialog(),
+    builder: (_) => _ExpenseDialog(merchants: merchants),
   );
 }
 
 class _ExpenseDialog extends StatefulWidget {
-  const _ExpenseDialog();
+  final List<String> merchants;
+
+  const _ExpenseDialog({required this.merchants});
 
   @override
   State<_ExpenseDialog> createState() => _ExpenseDialogState();
 }
 
 class _ExpenseDialogState extends State<_ExpenseDialog> {
+  static const _maxSuggestions = 5;
+  static const _maxMerchantLength = 100; // matches merchants.name on the server
+
+  final _merchantController = TextEditingController();
   final _labelController = TextEditingController();
   final _amountController = TextEditingController();
   DateTime _date = DateTime.now();
@@ -579,9 +586,30 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
 
   @override
   void dispose() {
+    _merchantController.dispose();
     _labelController.dispose();
     _amountController.dispose();
     super.dispose();
+  }
+
+  /// Known stores that match what has been typed so far. With nothing typed, the first few stores.
+  List<String> _suggestions() {
+    final typed = merchantKey(_merchantController.text);
+    final matches = <String>[];
+    for (final name in widget.merchants) {
+      final key = merchantKey(name);
+      if (key.isEmpty || key == typed) continue; // already typed exactly, nothing to suggest
+      if (typed.isEmpty || key.contains(typed)) matches.add(name);
+      if (matches.length == _maxSuggestions) break;
+    }
+    return matches;
+  }
+
+  void _useSuggestion(String name) {
+    setState(() {
+      _merchantController.text = name;
+      _merchantController.selection = TextSelection.collapsed(offset: name.length);
+    });
   }
 
   Future<void> _pickDate() async {
@@ -596,6 +624,7 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final suggestions = _suggestions();
     return AlertDialog(
       title: const Text('Add expense'),
       content: Column(
@@ -603,9 +632,32 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           TextField(
+            key: const Key('expense-merchant-field'),
+            controller: _merchantController,
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(labelText: 'Where was it from', hintText: 'Optional'),
+            onChanged: (_) => setState(() {}), // refresh the suggestions
+          ),
+          if (suggestions.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final name in suggestions)
+                  ActionChip(
+                    label: Text(name, style: const TextStyle(fontSize: 12)),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _useSuggestion(name),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 12),
+          TextField(
             key: const Key('expense-label-field'),
             controller: _labelController,
-            autofocus: true,
             decoration: const InputDecoration(labelText: 'What was it'),
           ),
           const SizedBox(height: 12),
@@ -625,14 +677,25 @@ class _ExpenseDialogState extends State<_ExpenseDialog> {
         TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         FilledButton(
           onPressed: () {
+            final merchantName = cleanMerchantName(_merchantController.text);
             final label = _labelController.text.trim();
             final amount = parseMoney(_amountController.text);
             if (label.isEmpty || amount == null || amount <= 0) {
-              setState(() => _error = 'Enter a name and an amount greater than zero.');
+              setState(() => _error = 'Enter what it was and an amount greater than zero.');
+              return;
+            }
+            if (merchantName.length > _maxMerchantLength) {
+              setState(() => _error = 'Store names can be up to $_maxMerchantLength characters.');
               return;
             }
             Navigator.of(context).pop(
-              Expense(id: newId(), label: label, amount: amount, date: _date),
+              Expense(
+                id: newId(),
+                label: label,
+                amount: amount,
+                date: _date,
+                merchant: merchantKey(merchantName).isEmpty ? null : merchantName, // blank or only symbols = no store
+              ),
             );
           },
           child: const Text('Add'),

@@ -14,7 +14,7 @@
 
     <groupId>com.spencerplus</groupId>
     <artifactId>budget-app</artifactId>
-    <version>1.0.0-beta.1</version>
+    <version>1.0.0-beta.2</version>
     <packaging>jar</packaging>
     <name>budget-app</name>
 

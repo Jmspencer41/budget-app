@@ -2,7 +2,7 @@
 
 An open source, self hosted budgeting app for households. Run it on your own server, keep your financial data at home, and share budgets with the people you live with.
 
-**Current release:** [v1.0.0-beta.1](https://github.com/Jmspencer41/budget-app/releases/tag/v1.0.0-beta.1) (beta)
+**Current release:** [v1.0.0-beta.2](https://github.com/Jmspencer41/budget-app/releases/tag/v1.0.0-beta.2) (beta)
 
 If you want to help develop the project, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
@@ -12,7 +12,7 @@ If you want to help develop the project, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 * Shared budgets with roles: owner, editor, or viewer
 * Categories as either a recurring spending limit (daily to yearly) or a savings goal, with past periods you can look back at
-* Log expenses or contributions against a category
+* Log expenses or contributions against a category, with where they were from (stores are remembered per budget, ignoring case, spaces, and punctuation)
 * Paychecks on a schedule (weekly, every two weeks, twice a month, monthly) or side income you log by hand
 * "This month" overview: income so far, spending, and what is left
 * Sign in with a token; an admin account creates everyone else's account
@@ -60,7 +60,7 @@ The app is published as a Docker image on GitHub Container Registry: `ghcr.io/jm
 ```bash
 mkdir budget-app && cd budget-app
 curl -L -o docker-compose.yml \
-  https://github.com/Jmspencer41/budget-app/releases/download/v1.0.0-beta.1/docker-compose.release.yml
+  https://github.com/Jmspencer41/budget-app/releases/download/v1.0.0-beta.2/docker-compose.release.yml
 ```
 
 This downloads the release's compose file and saves it as `docker-compose.yml`. Next, create `.env` as shown in [Configure](#configure), then [start it](#start-it-and-create-the-admin-account). With the prebuilt image, leave `--build` off the commands:
@@ -77,7 +77,7 @@ Every release is listed on the [releases page](https://github.com/Jmspencer41/bu
 ```bash
 git clone https://github.com/Jmspencer41/budget-app.git
 cd budget-app
-git checkout v1.0.0-beta.1          # optional: build this release instead of the latest code
+git checkout v1.0.0-beta.2          # optional: build this release instead of the latest code
 ```
 
 The first build takes several minutes because it compiles both the Flutter web app and the Java API. Later builds are quick. When building from source, use `docker compose up -d --build`.

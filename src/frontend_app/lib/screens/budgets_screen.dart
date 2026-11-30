@@ -435,7 +435,9 @@ class _CategoryScreenState extends State<CategoryScreen> {
   }
 
   Future<void> _addExpense() async {
-    final expense = await showExpenseDialog(context);
+    final merchants = await widget.ledger.loadMerchants(widget.budget.id); // suggestions for "Where was it from"
+    if (!mounted) return; // the screen closed while the list loaded
+    final expense = await showExpenseDialog(context, merchants: merchants);
     if (expense != null) {
       widget.ledger.addExpense(widget.budget.id, widget.category.id, expense);
     }
@@ -507,9 +509,11 @@ class _CategoryScreenState extends State<CategoryScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(expense.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            Text(expense.headline, style: const TextStyle(fontWeight: FontWeight.w600)),
                             Text(
-                              dateShort(expense.date),
+                              expense.merchant == null
+                                  ? dateShort(expense.date)
+                                  : '${expense.label} · ${dateShort(expense.date)}',
                               style: const TextStyle(fontSize: 12, color: AppColors.inkFade),
                             ),
                           ],

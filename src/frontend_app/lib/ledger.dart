@@ -282,6 +282,7 @@ class Ledger extends ChangeNotifier {
     if (_remote) {
       _remoteAction(() => _api.addExpense(
             categoryId: categoryId,
+            merchant: expense.merchant,
             label: expense.label,
             amount: expense.amount,
             date: expense.date,
@@ -290,8 +291,60 @@ class Ledger extends ChangeNotifier {
     }
     final category = _category(budgetId, categoryId);
     if (category == null) return;
-    category.expenses.insert(0, expense);
+    category.expenses.insert(0, _withKnownMerchant(budgetId, expense));
     _touch();
+  }
+
+  /// Store names already used on a budget, for the suggestions in the expense dialog.
+  /// Never throws: the dialog still works without suggestions.
+  Future<List<String>> loadMerchants(String budgetId) async {
+    if (!_remote) return _localMerchants(budgetId);
+    try {
+      return await _api.loadMerchants(budgetId);
+    } catch (caught) {
+      if (caught is ApiException && caught.isUnauthorized && signedIn) _expireSession();
+      return [];
+    }
+  }
+
+  /// Local only mode: every store name on the budget, one spelling per store, sorted.
+  List<String> _localMerchants(String budgetId) {
+    final names = <String>[];
+    final budget = _budget(budgetId);
+    if (budget == null) return names;
+    final seen = <String>{};
+    for (final category in budget.categories) {
+      for (final expense in category.expenses) {
+        final merchant = expense.merchant;
+        if (merchant == null) continue;
+        final key = merchantKey(merchant);
+        if (key.isEmpty || seen.contains(key)) continue;
+        seen.add(key);
+        names.add(merchant);
+      }
+    }
+    names.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return names;
+  }
+
+  /// Local only mode: reuse the spelling already on this budget, like the server does
+  /// (typing "walmart" after "Wal-Mart" saves "Wal-Mart").
+  Expense _withKnownMerchant(String budgetId, Expense expense) {
+    final merchant = expense.merchant;
+    if (merchant == null) return expense;
+    final key = merchantKey(merchant);
+    for (final known in _localMerchants(budgetId)) {
+      if (merchantKey(known) == key) {
+        return Expense(
+          id: expense.id,
+          label: expense.label,
+          amount: expense.amount,
+          date: expense.date,
+          merchant: known,
+        );
+      }
+    }
+    return expense;
   }
 
   void removeExpense(String budgetId, String categoryId, String expenseId) {
