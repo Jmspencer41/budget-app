@@ -110,11 +110,16 @@ class Ledger extends ChangeNotifier {
   /// First run on a fresh server: the first account becomes the admin and is signed in.
   void setupAdmin(Account next) {
     _remoteAction(() async {
-      final created = await _api.setupAdmin(next);
-      account = _withoutSecret(created);
-      _api.token = created.token;
-      signedIn = true;
-      needsSetup = false;
+      try {
+        final created = await _api.setupAdmin(next);
+        account = _withoutSecret(created);
+        _api.token = created.token;
+        signedIn = true;
+        needsSetup = false;
+      } on ApiException catch (error) {
+        if (error.statusCode == 409) needsSetup = false; // someone else finished setup; show Sign in
+        rethrow;
+      }
     });
   }
 

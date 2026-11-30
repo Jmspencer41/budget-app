@@ -318,7 +318,7 @@ class BudgetApi {
       return existing['id'] as String;
     } on ApiException catch (error) {
       if (error.statusCode == 404) {
-        throw ApiException('No account found for $email. They need to sign up first.', 404);
+      	throw ApiException('No account found for $email. Ask the server admin to create their account first.', 404);
       }
       rethrow;
     }
