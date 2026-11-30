@@ -1,0 +1,37 @@
+# Release compose file: pulls the prebuilt image instead of building from source.
+# Download it as docker-compose.yml, create .env next to it, then: docker compose up -d
+services:
+  db:
+    image: postgres:16
+    container_name: budget-db
+    environment:
+      POSTGRES_DB: budgetapp
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d budgetapp"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    image: ghcr.io/jmspencer41/budget-app:1.0.0-beta.1
+    container_name: budget-api
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      TZ: ${TZ}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (openssl rand -base64 48)}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/budgetapp
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  db_data:

@@ -2,6 +2,8 @@
 
 An open source, self hosted budgeting app for households. Run it on your own server, keep your financial data at home, and share budgets with the people you live with.
 
+**Current release:** [v1.0.0-beta.1](https://github.com/Jmspencer41/budget-app/releases/tag/v1.0.0-beta.1) (beta)
+
 If you want to help develop the project, see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 > **Name note:** the final name is still being decided. You may see "Budget Buddy" in the app itself.
@@ -36,14 +38,14 @@ If you want to help develop the project, see [DEVELOPMENT.md](DEVELOPMENT.md).
 ## Requirements
 
 * A Linux server (any distro) with **Docker Engine** and the **Docker Compose plugin**
-* About 1 GB of free RAM and a few GB of disk for the first build
-* `git` and `openssl` (both are on almost every Linux install)
+* About 1 GB of free RAM (and a few GB of disk if you build from source)
+* `curl` or `git`, and `openssl` (all are on almost every Linux install)
 * For access from outside your home: a domain name and a reverse proxy (this guide uses Nginx Proxy Manager and Cloudflare)
 
 Check Docker is ready and starts on boot:
 
 ```bash
-docker compose version            # prints the Compose version
+docker compose version               # prints the Compose version
 sudo systemctl enable --now docker   # start Docker now and on every boot
 ```
 
@@ -51,20 +53,34 @@ sudo systemctl enable --now docker   # start Docker now and on every boot
 
 ## Install
 
-### Option 1: Prebuilt image
+### Option 1: Prebuilt image (recommended)
 
-> **TODO:** prebuilt images and release downloads are not published yet. This section will show the image name and a ready-made `docker-compose.yml` once the GitHub release workflow is set up. Until then, use Option 2.
+The app is published as a Docker image on GitHub Container Registry: `ghcr.io/jmspencer41/budget-app`. You only need a compose file and a `.env` file. Nothing is built on your server.
+
+```bash
+mkdir budget-app && cd budget-app
+curl -L -o docker-compose.yml \
+  https://github.com/Jmspencer41/budget-app/releases/download/v1.0.0-beta.1/docker-compose.release.yml
+```
+
+This downloads the release's compose file and saves it as `docker-compose.yml`. Next, create `.env` as shown in [Configure](#configure), then [start it](#start-it-and-create-the-admin-account). With the prebuilt image, leave `--build` off the commands:
+
+```bash
+docker compose pull      # download the images
+docker compose up -d     # start both containers
+```
+
+Every release is listed on the [releases page](https://github.com/Jmspencer41/budget-app/releases).
 
 ### Option 2: Build from source
 
-> **TODO:** add the GitHub repository link and release page here.
-
 ```bash
-git clone <repository URL>        # TODO: repository URL
+git clone https://github.com/Jmspencer41/budget-app.git
 cd budget-app
+git checkout v1.0.0-beta.1          # optional: build this release instead of the latest code
 ```
 
-The first build takes several minutes because it compiles both the Flutter web app and the Java API. Later builds are quick.
+The first build takes several minutes because it compiles both the Flutter web app and the Java API. Later builds are quick. When building from source, use `docker compose up -d --build`.
 
 ---
 
@@ -83,7 +99,7 @@ chmod 600 .env                     # only your user can read it
 docker compose config > /dev/null && echo OK   # prints OK if .env is complete
 ```
 
-Change `TZ` to your own time zone. You can also copy `.env.example` and fill it in by hand.
+Change `TZ` to your own time zone. If you cloned the repo, you can also copy `.env.example` and fill it in by hand.
 
 | Variable | What it does | Example |
 | --- | --- | --- |
@@ -104,7 +120,10 @@ Things to know:
 ## Start it and create the admin account
 
 ```bash
-docker compose up -d --build       # build the image and start both containers in the background
+docker compose up -d               # prebuilt image (Option 1)
+# or
+docker compose up -d --build       # build from source (Option 2)
+
 docker compose logs -f api         # wait for "Started BudgetApplication", then press Ctrl+C
 docker compose ps                  # both containers should be "Up", the database "(healthy)"
 ```
@@ -201,14 +220,32 @@ Restart NPM after adding the file.
 
 ## Update
 
+Back up first (see [Back up and restore](#back-up-and-restore)). Database changes run automatically when the new version starts, and they cannot be undone by going back to an older image.
+
+### Prebuilt image (Option 1)
+
+1. Check the [releases page](https://github.com/Jmspencer41/budget-app/releases) for the new version and its notes.
+2. In `docker-compose.yml`, change the version on the `image:` line, for example `ghcr.io/jmspencer41/budget-app:1.0.0-beta.2`. Or download the new release's compose file over the old one (your `.env` is not touched).
+3. Pull and restart:
+
 ```bash
 cd budget-app
-git pull                           # get the latest code
+docker compose pull                # download the new image
+docker compose up -d               # restart with it; data in the db_data volume is kept
+docker compose logs -f api         # wait for "Started BudgetApplication"
+docker image prune                 # optional: delete the old image
+```
+
+### Built from source (Option 2)
+
+```bash
+cd budget-app
+git pull                           # get the latest code (or git checkout <new tag>)
 docker compose up -d --build       # rebuild and restart; data in the db_data volume is kept
 docker compose logs -f api         # wait for "Started BudgetApplication"
 ```
 
-Database changes run automatically when the app starts. If a build fails, the old version keeps running, so check the build output.
+If a build fails, the old version keeps running, so check the build output.
 
 After an update, a browser may keep showing the old web app. Hard refresh (Ctrl+Shift+R), or clear the site's data in the browser settings.
 
@@ -280,6 +317,7 @@ docker compose down -v     # stop and DELETE all data, including every account
 | Problem | Fix |
 | --- | --- |
 | `Set JWT_SECRET in .env` | `.env` has no `JWT_SECRET`, or it is glued onto another line. Check with `grep -n JWT .env`. |
+| `docker compose pull` says `unauthorized` or `denied` | Check the image name is all lowercase (`ghcr.io/jmspencer41/budget-app`) and the version tag exists on the [releases page](https://github.com/Jmspencer41/budget-app/releases). |
 | `docker compose ps` shows `budget-api` restarting | Read the reason with `docker compose logs --tail=60 api`. |
 | The page does not load right after starting | The app takes a few seconds to start. Wait for `Started BudgetApplication` in the log. |
 | Other devices cannot load the page | Use the server's LAN IP, not `localhost`. Check the server's firewall allows port 8080 from your network. |
@@ -298,18 +336,21 @@ docker compose down -v     # stop and DELETE all data, including every account
 * Port 8080 is **not** forwarded on your router; only the reverse proxy is public.
 * HTTPS is forced at the proxy.
 * Sign in and setup are rate limited.
-* Postgres is not published to the host (the default `docker-compose.yml` keeps it on the internal Docker network).
+* Postgres is not published to the host (the default compose files keep it on the internal Docker network).
 * Back up the database and `.env` regularly.
 
 ---
 
 ## Known limitations
 
+This is a beta. Expect rough edges, and back up before every update.
+
 * No password change or reset in the app yet; the admin resets passwords from the server.
 * Only the admin can add accounts, and accounts cannot be removed from the app yet.
 * Sign in lasts 7 days, and a single session cannot be signed out remotely (changing `JWT_SECRET` signs out everyone).
 * Categories cannot be edited after they are created, and most items can only be created or deleted, not edited.
 * Scheduled paychecks are calculated from the schedule; every paycheck is assumed to be the same amount.
+* Every delete button shows for every role; viewers get an error message when they press one.
 * Android and iOS builds are not published yet.
 
 ---
@@ -317,6 +358,13 @@ docker compose down -v     # stop and DELETE all data, including every account
 ## Contributing
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for how to build, run, and test the project, and [CONTEXT.md](CONTEXT.md) for how the code fits together.
+
+### Releasing a new version (maintainers)
+
+1. Update `<version>` in `pom.xml` and the `image:` tag in `docker-compose.release.yml`.
+2. Merge to `main`, then tag and push: `git tag -a v1.0.0-beta.2 -m "Beta 2" && git push origin v1.0.0-beta.2`.
+3. The **Release image** workflow runs the tests and publishes `ghcr.io/jmspencer41/budget-app:<version>`.
+4. Create a GitHub Release from the tag and attach `docker-compose.release.yml` and `.env.example`.
 
 ## License
 
