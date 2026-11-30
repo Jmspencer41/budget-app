@@ -71,6 +71,53 @@ void main() {
     expect(find.text('Jordan'), findsOneWidget);
   });
 
+  testWidgets('an expense can say where it was from, and stores are reused', (tester) async {
+    await _createAccount(tester);
+
+    await tester.tap(find.byIcon(Icons.folder_shared_outlined));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add-budget')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('budget-name-field')), 'Household');
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Household').first);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('add-category')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('category-name-field')), 'Groceries');
+    await tester.enterText(find.byKey(const Key('category-amount-field')), '400');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Groceries'));
+    await tester.pumpAndSettle();
+
+    // First expense: a new store.
+    await tester.tap(find.byKey(const Key('add-expense')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('expense-merchant-field')), 'Wal-Mart');
+    await tester.enterText(find.byKey(const Key('expense-label-field')), 'Weekly shop');
+    await tester.enterText(find.byKey(const Key('expense-amount-field')), '50');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Wal-Mart'), findsOneWidget);
+
+    // Second expense: the store is suggested, and a different spelling still matches it.
+    await tester.tap(find.byKey(const Key('add-expense')));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ActionChip, 'Wal-Mart'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('expense-merchant-field')), 'walmart');
+    await tester.enterText(find.byKey(const Key('expense-label-field')), 'Milk');
+    await tester.enterText(find.byKey(const Key('expense-amount-field')), '5');
+    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Wal-Mart'), findsNWidgets(2));
+    expect(find.text('walmart'), findsNothing);
+  });
+
   testWidgets('a side hustle total updates when money is logged', (tester) async {
     await _createAccount(tester);
 

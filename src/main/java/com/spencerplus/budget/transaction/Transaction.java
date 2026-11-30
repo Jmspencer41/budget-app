@@ -12,41 +12,42 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "transactions")
 public class Transaction {
-	
+
     @Id
     @GeneratedValue
     private UUID id;
-    
+
     @Column(name = "category_id", nullable = false)
     private UUID categoryId;
-    
+
     @Column(name = "user_id", nullable = false)
     private UUID userId;
-    
-    private String merchant;
-    
+
+    @Column(name = "merchant_id")
+    private UUID merchantId; // the store it was bought from, null when none was entered
+
     private String description;
-    
+
     @Column(name = "amount_cents", nullable = false)
     private long amountCents;
-    
+
     @Column(name = "transaction_date", nullable = false)
     private LocalDate transactionDate;
-    
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
-    
+
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
-    
+
     public UUID getCategoryId() { return categoryId; }
     public void setCategoryId(UUID categoryId) { this.categoryId = categoryId; }
 
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
 
-    public String getMerchant() { return merchant; }
-    public void setMerchant(String merchant) { this.merchant = merchant; }
+    public UUID getMerchantId() { return merchantId; }
+    public void setMerchantId(UUID merchantId) { this.merchantId = merchantId; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

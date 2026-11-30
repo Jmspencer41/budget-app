@@ -95,6 +95,7 @@ budget-app/
     │   │   ├── budgetmembers/             Who is on which budget, with what role
     │   │   ├── category/                  Spending limits, savings goals, periods and history
     │   │   ├── transaction/               Purchases logged against categories
+│   │   ├── merchant/                  Stores (where a purchase was from), one list per budget
     │   │   ├── incomesource/              Paychecks and side jobs
     │   │   └── incomeentry/               Individual payments received
     │   └── resources/
@@ -385,7 +386,7 @@ Server wide: only the **admin** can create accounts (`POST /api/users`). The adm
 
 ### 5.7 Validation and errors
 
-- Request records use Jakarta validation. `@Size` matches the column sizes (100 for names and titles, 255 for email, merchant, and description; password max 100). A bad body returns **400**.
+- Request records use Jakarta validation. `@Size` matches the column sizes (100 for names, titles, and store names, 255 for email and description; password max 100). A bad body returns **400**.
 - An unknown enum value, badly formatted UUID, or bad date fails JSON parsing and returns **400**.
 - `ApiExceptionHandler` (`@RestControllerAdvice`):
   - `MethodArgumentNotValidException` → **400** `{"message": "<first field error>"}`.
@@ -436,14 +437,14 @@ Located in `src/main/resources/db/migration/`. **Never edit a migration that has
 | `V4__create_income_sources_table.sql` | `income_sources`, with `anchor_date`, `second_pay_day`, three CHECK constraints, and an index on `budget_id` |
 | `V5__create_income_entries_table.sql` | `income_entries`, plus an index on `(income_source_id, received_date)` |
 | `V6__create_categories_table.sql` | `categories`, with `anchor_date` and its CHECK constraint, plus an index on `budget_id` |
-| `V7__create_transactions_table.sql` | `transactions`, plus an index on `(category_id, transaction_date)` |
+| `V7__create_transactions_table.sql` | `merchants` (stores, unique per budget and `name_key`), then `transactions` with an optional `merchant_id`, plus indexes on `(category_id, transaction_date)` and `merchant_id` |
 | `V8__cascade_deletes.sql` | Replaces five foreign keys with `ON DELETE CASCADE` versions |
 
 Income tables (V4, V5) come before categories (V6) because of the Budget and Category redesign partway through the project.
 
-**Pre-release edits, made on purpose while every database was still disposable** (each time every database was wiped with `docker compose down -v`): V6 on November 3 (category `anchor_date`), V4 on November 4 (income anchor and CHECK constraints), V1 and V3 to V7 on November 28 (lowercase email index and foreign key indexes), and V1 on November 29 (`is_admin`).
+**Pre-release edits, made on purpose while every database was still disposable** (each time every database was wiped with `docker compose down -v`): V6 on November 3 (category `anchor_date`), V4 on November 4 (income anchor and CHECK constraints), V1 and V3 to V7 on November 28 (lowercase email index and foreign key indexes), V1 on November 29 (`is_admin`), and V7 on November 30 (`merchants` table and `transactions.merchant_id`, replacing the unused `merchant` text column; the beta server's database was wiped too, since only the developer was using it).
 
-**From the first real deployment on, V1 to V8 are frozen for good.** Every later schema change goes in a new file, starting with V9.
+**From v1.0.0-beta.2 on, V1 to V8 are frozen for good.** Every later schema change goes in a new file, starting with V9.
 
 ### 6.2 Tables
 
@@ -499,10 +500,22 @@ All primary keys are `UUID`. All tables have `created_at TIMESTAMP NOT NULL DEFA
 | `id` | UUID | PK |
 | `category_id` | UUID | NOT NULL, FK → `categories.id` **ON DELETE CASCADE** |
 | `user_id` | UUID | NOT NULL, FK → `users.id` (who logged it) |
-| `merchant` | VARCHAR(255) | optional |
+| `merchant_id` | UUID | nullable, FK → `merchants.id` **ON DELETE SET NULL** (deleting a store keeps its transactions). Indexed. |
 | `description` | VARCHAR(255) | optional |
 | `amount_cents` | BIGINT | NOT NULL |
 | `transaction_date` | DATE | NOT NULL. Decides which period it counts toward. Indexed with `category_id`. |
+
+`description` is "what was it"; the store is "where was it from".
+
+**`merchants`** (stores)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | UUID | PK |
+| `budget_id` | UUID | NOT NULL, FK → `budgets.id` **ON DELETE CASCADE**. Each budget has its own store list. |
+| `name` | VARCHAR(100) | NOT NULL. Shown to people, spelled the way it was first entered ("Wal-Mart"). |
+| `name_key` | VARCHAR(100) | NOT NULL. Only for matching: lowercase, letters and digits only ("walmart"). |
+| | | `ux_merchants_budget_name_key UNIQUE (budget_id, name_key)` (also serves lookups by `budget_id`) |
 
 **`income_sources`**
 
@@ -540,10 +553,11 @@ users ─┬─< budgets (owner_id)
                             │
 budgets ─┬─< budget_members ┘        (CASCADE)
          ├─< categories ─< transactions          (CASCADE, CASCADE)
+         ├─< merchants ─< transactions.merchant_id (CASCADE, SET NULL)
          └─< income_sources ─< income_entries    (CASCADE, CASCADE)
 ```
 
-Deleting a budget removes its members, categories, their transactions, its income sources, and their entries in one statement.
+Deleting a budget removes its members, categories, their transactions, its stores, its income sources, and their entries in one statement.
 
 Foreign keys pointing at `users` have **no cascade**, and there is no endpoint to delete a user. See 15.2 for the open design question.
 
@@ -632,15 +646,29 @@ There is no way to change a member's role, transfer ownership, or leave a budget
 
 ### 7.5 `transaction`
 
-- **Entity** `Transaction`: `id, categoryId, userId, merchant, description, amountCents, transactionDate, createdAt`.
+- **Entity** `Transaction`: `id, categoryId, userId, merchantId, description, amountCents, transactionDate, createdAt`.
 - **Repository**: `findByCategoryId`, `findByUserId` (unused), `findByCategoryIdAndTransactionDateBetween`, `...GreaterThanEqual`, `...LessThanEqual`.
 - **Service** `TransactionService`:
-  - `createTransaction(categoryId, merchant, description, amountCents, transactionDate)`: `requireCategoryEditor`, then saves with `userId = currentUserId()`.
+  - `createTransaction(categoryId, merchantName, description, amountCents, transactionDate)`: `requireCategoryEditor` (which returns the category), then `MerchantService.findOrCreate(category.budgetId, merchantName)`, then saves with `userId = currentUserId()` and the store's ID (or null). Returns the `TransactionResponse`. Not `@Transactional`, so the store lookup can retry after a duplicate insert.
   - `deleteTransaction`: 404 if missing, then `requireCategoryEditorOrNotFound` (404 for outsiders, 403 for viewers).
-  - `getTransactionForCategory(categoryId, from?, to?)`: `requireCategoryMember`; branches on which bounds are given (no `LocalDate.MIN`/`MAX`, which Postgres cannot store); `from` after `to` → 400.
-- **Controller** at `/api/transactions`: `POST` with `CreateTransactionRequest(categoryId, merchant?, description?, amountCents, transactionDate)`, `GET /category/{categoryId}?from=&to=`, `DELETE /{id}`.
+  - `getTransactionForCategory(categoryId, from?, to?)`: `requireCategoryMember`; branches on which bounds are given (no `LocalDate.MIN`/`MAX`, which Postgres cannot store); `from` after `to` → 400. Loads the budget's store names once and returns `TransactionResponse`s with `merchantName` filled in.
+- **Controller** at `/api/transactions`: `POST` with `CreateTransactionRequest(categoryId, merchantName? @Size(max = 100), description?, amountCents, transactionDate)`, `GET /category/{categoryId}?from=&to=`, `DELETE /{id}`.
+- **Response** `TransactionResponse(id, categoryId, userId, merchantId, merchantName, description, amountCents, transactionDate, createdAt)`. `fromEntity(transaction, merchantName)` takes the name from the service.
 
 No check that `transactionDate` is not in the future.
+
+### 7.5.1 `merchant` (stores)
+
+- **Entity** `Merchant`: `id, budgetId, name, nameKey, createdAt`.
+- **Repository**: `findByBudgetIdAndNameKey`, `findByBudgetIdOrderByNameAsc`.
+- **Service** `MerchantService`:
+  - `toKey(rawName)` (static, tested): lowercase (`Locale.ROOT`), keep only letters and digits (`Character.isLetterOrDigit`, by code point). "Wal-Mart", " walmart ", "WAL MART" → `walmart`; "7-Eleven" → `7eleven`; "Kroger #452" → `kroger452`. Null when nothing is left, which means no store.
+  - `cleanName(rawName)` (static, tested): trim and collapse spaces. Becomes the display name.
+  - `findOrCreate(budgetId, rawName)`: null for no key; otherwise the existing store with that key, or a new one (`saveAndFlush`). A duplicate insert (two people adding the same new store at once) is caught and the other row is returned. **No access check**: only called by `TransactionService` after its own check.
+  - `getNamesForBudget(budgetId)`: map of store ID to name. **No access check** (same reason).
+  - `listForBudget(budgetId)`: `requireMember`, then the stores sorted by name.
+- **Controller** at `/api/merchants`: `GET /budget/{budgetId}` → `MerchantResponse(id, name)[]`. Stores are created through `POST /api/transactions`; there is no create, rename, merge, or delete endpoint yet.
+- **Reports (later)**: spending by store is `transactions` joined to `merchants`, filtered by `budget_id` and a date range, summed by `merchant_id`. Renaming or merging stores is a new service method, not a schema change.
 
 ### 7.6 `incomesource`
 
@@ -692,9 +720,10 @@ Base URL: `http://localhost:8080` locally, or your public address. All bodies ar
 | GET | `/api/categories/{id}/remaining` | | viewer | cents |
 | GET | `/api/categories/{id}/history?periods=` | 1 to 60, default 6 | viewer | `CategoryPeriodResponse[]` newest first |
 | DELETE | `/api/categories/{id}` | | editor | empty 200, 404 |
-| POST | `/api/transactions` | `categoryId, merchant?, description?, amountCents, transactionDate` | editor | `TransactionResponse` |
+| POST | `/api/transactions` | `categoryId, merchantName?, description?, amountCents, transactionDate` | editor | `TransactionResponse` (with `merchantId`, `merchantName`) |
 | GET | `/api/transactions/category/{categoryId}?from=&to=` | both optional | viewer | `TransactionResponse[]`, 400 if from > to |
 | DELETE | `/api/transactions/{id}` | | editor | empty 200, 404 |
+| GET | `/api/merchants/budget/{budgetId}` | | viewer | `[{id, name}]` sorted by name |
 | POST | `/api/incomesources` | `budgetId, name, amountCents, frequency, autoGenerate, anchorDate?, secondPayDay?` | editor | `IncomeSourceResponse`, 400 |
 | GET | `/api/incomesources/budget/{budgetId}?asOf=` | `asOf` optional | viewer | `IncomeSourceResponse[]` |
 | PUT | `/api/incomesources/{id}` | `name, amountCents, frequency, anchorDate?, secondPayDay?` | editor | `IncomeSourceResponse`, 400, 404 |
@@ -787,7 +816,7 @@ CAT=$(curl -s -X POST http://localhost:8080/api/categories -H "$AUTH" -H "Conten
 
 # 5. Log a $42.50 purchase
 curl -s -X POST http://localhost:8080/api/transactions -H "$AUTH" -H "Content-Type: application/json" \
-  -d "{\"categoryId\":\"$CAT\",\"merchant\":\"Grocery store\",\"amountCents\":4250,\"transactionDate\":\"2026-11-03\"}"; echo
+  -d "{\"categoryId\":\"$CAT\",\"merchantName\":\"Kroger\",\"description\":\"Groceries\",\"amountCents\":4250,\"transactionDate\":\"2026-11-03\"}"; echo
 
 # 6. Remaining this period, and the last 6 periods
 curl -s -H "$AUTH" http://localhost:8080/api/categories/$CAT/remaining; echo
@@ -957,7 +986,7 @@ Private helpers:
 - Every request sends `Content-Type: application/json` and, when a token is set, `Authorization: Bearer <token>`.
 - `needsSetup()`, `setupAdmin(account)` (409 → "This server is already set up. Sign in instead."), `addAccount(...)` (409 → "An account with X already exists.", 403 → "Only the server admin can add accounts."), `login(...)`. Accounts are built from `AuthResponse`, including `token` and `admin`.
 - `addMember` looks up the user by email (`by-email`; 404 becomes "No account found for X...") and turns a 409 into "That person is already on this budget."
-- `createBudget(title)`, `addExpense(...)`, and `addIncome(source)` send no user IDs; the server uses the token. `addCategory` sends `null` frequency and anchor for goals. `addExpense` sends the label as both `merchant` and `description`. `addIncome` and `updateIncome` share `_incomeSchedule`.
+- `createBudget(title)`, `addExpense(...)`, and `addIncome(source)` send no user IDs; the server uses the token. `addCategory` sends `null` frequency and anchor for goals. `addExpense` sends the store as `merchantName` (null when blank) and the label as `description`. `loadMerchants(budgetId)` lists the budget's store names for the expense dialog. `addIncome` and `updateIncome` share `_incomeSchedule`.
 - Deletes: `deleteBudget`, `deleteCategory`, `deleteExpense`, `deleteMember`, `deleteIncome`, `deletePayment`.
 - `loadBudgets()`: `GET /api/budgets`, then per budget its members and categories. `_categories` loads each recurring category's transactions from **the earlier of the period start and the 1st of this month to the later of the period end and the end of this month**, so both the category screen (current period) and the Overview (calendar month) are complete. Goals load every transaction.
 - `loadIncome(budgets)`: per budget the sources with `?asOf=<device date>`, then per source its entries.
@@ -1045,7 +1074,7 @@ Flutter, the Android command line tools, and the emulator all work from the term
 | `BudgetCategory.anchorDate`, `periodStart`, `periodEnd` | same names | `"yyyy-MM-dd"`; periods are read only |
 | `BudgetCategory.expenses` | transactions in the current period **and** the current calendar month | `GET /api/transactions/category/{id}?from=&to=` |
 | `PeriodSummary` | `CategoryPeriodResponse` | cents ↔ dollars |
-| `Expense` | `Transaction` | label sent as both `merchant` and `description` |
+| `Expense` | `Transaction` | `label` ↔ `description`; `merchant` ↔ `merchantName` (the server finds or creates the store) |
 | `IncomeSource` (paycheck) | `IncomeSource`, `autoGenerate: true` | frequency, anchor, second day |
 | `IncomeSource` (side hustle) | `IncomeSource`, `autoGenerate: false`, `IRREGULAR`, `0`, `null` anchor | |
 | `IncomeSource.receivedThisMonth`, `expectedThisMonth`, `nextPayDate` | `IncomeSourceResponse` | read only, for the device's date |
@@ -1375,6 +1404,13 @@ done
 ---
 
 ## 17. Change log
+
+**November 30, 2026: stores ("where was it from"), v1.0.0-beta.2**
+
+- Database: V7 edited (with a wipe of every database, including the beta server): new `merchants` table (per budget, unique `name_key`), and `transactions.merchant_id` (nullable, ON DELETE SET NULL) replaces the unused `merchant` text column. V1 to V8 are frozen from here on.
+- Backend: new `merchant` package (`Merchant`, `MerchantRepository`, `MerchantService`, `MerchantResponse`, `MerchantController` with `GET /api/merchants/budget/{budgetId}`). `CreateTransactionRequest.merchantName` replaces `merchant`; the service finds or creates the store by key. `TransactionResponse` has `merchantId` and `merchantName`; the service builds responses.
+- Client: the expense dialog asks Where (optional, with up to 5 tap-to-fill store suggestions), What, Amount, Date. `Expense.merchant` and `headline`; `merchantKey` and `cleanMerchantName` match the server's rules; local only mode keeps the first spelling of each store. Expense rows show the store in bold with what it was underneath.
+- Tests: `MerchantServiceTest` (7 tests); a widget test for the store field and suggestions.
 
 **November 29, 2026: first run admin setup, Settings, repo cleanup, docs**
 

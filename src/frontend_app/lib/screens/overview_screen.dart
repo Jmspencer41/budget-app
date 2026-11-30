@@ -132,9 +132,14 @@ class OverviewScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(line.expense.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(line.expense.headline, style: const TextStyle(fontWeight: FontWeight.w600)),
                         Text(
-                          '${line.budgetName} · ${line.categoryName} · ${dateShort(line.expense.date)}',
+                          [
+                            if (line.expense.merchant != null) line.expense.label,
+                            line.budgetName,
+                            line.categoryName,
+                            dateShort(line.expense.date),
+                          ].join(' · '),
                           style: const TextStyle(fontSize: 12, color: AppColors.inkFade),
                         ),
                       ],

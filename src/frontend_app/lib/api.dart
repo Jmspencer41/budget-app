@@ -153,17 +153,29 @@ class BudgetApi {
 
   Future<void> addExpense({
     required String categoryId,
+    String? merchant,
     required String label,
     required double amount,
     required DateTime date,
   }) async {
     await _object('POST', '/api/transactions', {
       'categoryId': categoryId,
-      'merchant': label,
+      'merchantName': merchant, // null when no store; the server finds or creates the store by name
       'description': label,
       'amountCents': _cents(amount),
       'transactionDate': _date(date),
     });
+  }
+
+  /// Store names already used on this budget, for the suggestions under "Where was it from".
+  Future<List<String>> loadMerchants(String budgetId) async {
+    final rows = await _list('/api/merchants/budget/$budgetId');
+    final names = <String>[];
+    for (final row in rows) {
+      final name = row['name'] as String?;
+      if (name != null && name.isNotEmpty) names.add(name);
+    }
+    return names;
   }
 
   Future<void> addIncome(IncomeSource source) async {
@@ -375,10 +387,12 @@ class BudgetApi {
   }
 
   Expense _expense(Map<String, dynamic> row) {
-    final merchant = row['merchant'] as String?;
+    final description = row['description'] as String?;
+    final merchant = row['merchantName'] as String?;
     return Expense(
       id: row['id'] as String? ?? '',
-      label: merchant != null && merchant.isNotEmpty ? merchant : (row['description'] as String? ?? 'Expense'),
+      label: description != null && description.isNotEmpty ? description : 'Expense',
+      merchant: merchant != null && merchant.isNotEmpty ? merchant : null,
       amount: _dollars(row['amountCents']),
       date: DateTime.tryParse(row['transactionDate'] as String? ?? '') ?? DateTime.now(),
     );

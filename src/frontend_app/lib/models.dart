@@ -191,32 +191,61 @@ class Member {
   }
 }
 
+/// The matching key for a store name. Same rule as MerchantService.toKey on the server:
+/// lowercase, letters and digits only. "Wal-Mart", "walmart", and "Wal Mart" all give "walmart".
+/// An empty result means "no store".
+String merchantKey(String name) {
+  return name.toLowerCase().replaceAll(RegExp(r'[^\p{L}\p{Nd}]', unicode: true), '');
+}
+
+/// The store name people see. Same rule as MerchantService.cleanName on the server:
+/// trimmed, with single spaces between words.
+String cleanMerchantName(String name) {
+  final words = <String>[];
+  for (final word in name.trim().split(RegExp(r'\s+'))) {
+    if (word.isNotEmpty) words.add(word);
+  }
+  return words.join(' ');
+}
+
 class Expense {
   final String id;
+
+  /// What it was ("Groceries", "Car insurance").
   final String label;
   final double amount;
   final DateTime date;
+
+  /// Where it was from ("Kroger"). Null when no store was entered.
+  final String? merchant;
 
   const Expense({
     required this.id,
     required this.label,
     required this.amount,
     required this.date,
+    this.merchant,
   });
+
+  /// The bold line in expense lists: the store when there is one, otherwise what it was.
+  String get headline => merchant ?? label;
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'label': label,
         'amount': amount,
         'date': date.toIso8601String(),
+        'merchant': merchant,
       };
 
   factory Expense.fromJson(Map<String, dynamic> json) {
+    final merchant = json['merchant'] as String?; // missing in data saved before stores existed
     return Expense(
       id: json['id'] as String? ?? '',
       label: json['label'] as String? ?? '',
       amount: (json['amount'] as num?)?.toDouble() ?? 0,
       date: DateTime.tryParse(json['date'] as String? ?? '') ?? DateTime.now(),
+      merchant: merchant != null && merchant.isNotEmpty ? merchant : null,
     );
   }
 }

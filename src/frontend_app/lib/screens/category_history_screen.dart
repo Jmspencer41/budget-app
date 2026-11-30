@@ -298,9 +298,11 @@ class _PeriodDetailScreenState extends State<PeriodDetailScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(expense.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                    Text(expense.headline, style: const TextStyle(fontWeight: FontWeight.w600)),
                                     Text(
-                                      dateShort(expense.date),
+                                      expense.merchant == null
+                                          ? dateShort(expense.date)
+                                          : '${expense.label} · ${dateShort(expense.date)}',
                                       style: const TextStyle(fontSize: 12, color: AppColors.inkFade),
                                     ),
                                   ],
